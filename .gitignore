@@ -1,0 +1,17 @@
+.DS_Store
+__pycache__/
+*.app/
+*.tty
+
+/touchd/touchd
+/touchd/touchviz
+/touchd/touchapptest
+/touchd/gesture-tests
+/touchd/hid-tests
+/touchd/trust-tests
+/tools/hidlog/hidlog
+/tools/gesturedump/gesturedump
+
+# captures hold touch positions
+/touchd/*.txt
+/tools/*/*.txt

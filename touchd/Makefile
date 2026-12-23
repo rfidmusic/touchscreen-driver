@@ -1,0 +1,58 @@
+SRC = Sources/TouchHID.swift Sources/Gestures.swift Sources/Output.swift Sources/StatusMenu.swift Sources/Identify.swift Sources/Trust.swift Sources/main.swift
+APP = Touch'd.app
+
+touchd: $(SRC)
+	swiftc -O -o $@ $(SRC)
+
+test: Tests/gesture/main.swift Sources/Gestures.swift hidtest
+	swiftc -o gesture-tests Sources/Gestures.swift Tests/gesture/main.swift && ./gesture-tests
+
+# Generic HID parser: real ILITEK descriptor + generated reports, synthetic hybrid and single-touch screens.
+hidtest: Sources/TouchHID.swift Tests/hid/main.swift
+	swiftc -o hid-tests Sources/TouchHID.swift Tests/hid/main.swift && ./hid-tests Tests/hid
+
+# Trust prompt: only a mouse click may answer Trust. Shows the prompt briefly, so not part of test.
+trusttest: Sources/Trust.swift Tests/trust/main.swift
+	swiftc -o trust-tests Sources/Trust.swift Tests/trust/main.swift && ./trust-tests
+
+clean:
+	rm -rf touchd gesture-tests hid-tests trust-tests touchviz touchapptest "$(APP)"
+
+touchviz: Sources/TouchHID.swift Sources/viz/main.swift
+	swiftc -O -o $@ Sources/TouchHID.swift Sources/viz/main.swift
+
+touchapptest: Sources/apptest/main.swift
+	swiftc -O -o $@ Sources/apptest/main.swift
+
+# Own app bundle, so Input Monitoring / Accessibility are granted to Touch'd only,
+# not to the terminal it was started from. Signed with the first Apple Development identity found, so the
+# permissions survive rebuilds; falls back to ad-hoc (macOS then asks again after each rebuild).
+# The bundle identifier stays local.touchscreen-driver.touchd so permissions granted before the
+# rename still apply.
+SIGN_ID ?= $(shell security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: .*\)"/\1/p' | head -1)
+
+app: touchd packaging/Info.plist
+	rm -rf "$(APP)"
+	mkdir -p "$(APP)/Contents/MacOS"
+	cp packaging/Info.plist "$(APP)/Contents/Info.plist"
+	cp touchd "$(APP)/Contents/MacOS/touchd"
+	codesign --force --options runtime --timestamp=none --sign "$(if $(SIGN_ID),$(SIGN_ID),-)" --identifier local.touchscreen-driver.touchd "$(APP)"
+	codesign --verify --verbose "$(APP)"
+
+# Start the bundle through LaunchServices so macOS attributes permissions to Touch'd.
+run: app
+	open -n "$(APP)" --stdout $(HOME)/Library/Logs/touchd.log --stderr $(HOME)/Library/Logs/touchd.log --args --log
+
+stop:
+	pkill -INT -x touchd || true
+
+# Install into /Applications, point the Launch at Login item at that
+# copy, and restart it. Same bundle ID and signature, so permissions carry over.
+install: app
+	pkill -INT -x touchd || true
+	while pgrep -x touchd >/dev/null; do sleep 0.3; done
+	rm -rf "/Applications/$(APP)"
+	ditto "$(APP)" "/Applications/$(APP)"
+	"/Applications/$(APP)/Contents/MacOS/touchd" --launch-at-login off
+	"/Applications/$(APP)/Contents/MacOS/touchd" --launch-at-login on
+	open "/Applications/$(APP)"
