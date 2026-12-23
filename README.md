@@ -5,7 +5,10 @@ trackpad; Touch'd makes touches land where your finger is and adds Windows-style
 
 It works with any touchscreen that follows the HID digitizer standard (what Windows calls a
 "HID-compliant touch screen"), because it reads the report format from the device itself. Developed
-with an ILITEK panel (222A:0001); other panels are covered by synthetic tests only. Needs macOS 27.
+with an ILITEK panel (222A:0001); other panels are covered by synthetic tests only.
+
+Builds for macOS 13 or later, Apple silicon and Intel. So far it has only been run on macOS 27 on
+Apple silicon; reports from other versions are welcome.
 
 ## Gestures
 

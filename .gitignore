@@ -4,6 +4,7 @@ __pycache__/
 *.tty
 
 /touchd/touchd
+/touchd/touchd-*
 /touchd/touchviz
 /touchd/touchapptest
 /touchd/gesture-tests

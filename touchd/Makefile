@@ -1,8 +1,15 @@
 SRC = Sources/TouchHID.swift Sources/Gestures.swift Sources/Output.swift Sources/StatusMenu.swift Sources/Identify.swift Sources/Trust.swift Sources/main.swift
 APP = Touch'd.app
 
-touchd: $(SRC)
-	swiftc -O -o $@ $(SRC)
+# Oldest macOS supported; keep LSMinimumSystemVersion in packaging/Info.plist the same.
+MACOS = 13.0
+
+# Universal: Apple silicon and Intel.
+touchd: $(SRC) Makefile
+	swiftc -O -target arm64-apple-macos$(MACOS) -o $@-arm64 $(SRC)
+	swiftc -O -target x86_64-apple-macos$(MACOS) -o $@-x86_64 $(SRC)
+	lipo -create -output $@ $@-arm64 $@-x86_64
+	rm -f $@-arm64 $@-x86_64
 
 test: Tests/gesture/main.swift Sources/Gestures.swift hidtest
 	swiftc -o gesture-tests Sources/Gestures.swift Tests/gesture/main.swift && ./gesture-tests
