@@ -1,4 +1,4 @@
-SRC = Sources/TouchHID.swift Sources/Gestures.swift Sources/Output.swift Sources/StatusMenu.swift Sources/Identify.swift Sources/Trust.swift Sources/main.swift
+SRC = Sources/TouchHID.swift Sources/Gestures.swift Sources/Output.swift Sources/StatusMenu.swift Sources/Identify.swift Sources/Trust.swift Sources/WindowButtons.swift Sources/TapSnap.swift Sources/Calibrate.swift Sources/main.swift
 APP = Touch'd.app
 
 # Oldest macOS supported; keep LSMinimumSystemVersion in packaging/Info.plist the same.
@@ -11,19 +11,32 @@ touchd: $(SRC) Makefile
 	lipo -create -output $@ $@-arm64 $@-x86_64
 	rm -f $@-arm64 $@-x86_64
 
-test: Tests/gesture/main.swift Sources/Gestures.swift hidtest
+test: Tests/gesture/main.swift Sources/Gestures.swift hidtest snaptest caltest
 	swiftc -o gesture-tests Sources/Gestures.swift Tests/gesture/main.swift && ./gesture-tests
 
 # Generic HID parser: real ILITEK descriptor + generated reports, synthetic hybrid and single-touch screens.
 hidtest: Sources/TouchHID.swift Tests/hid/main.swift
 	swiftc -o hid-tests Sources/TouchHID.swift Tests/hid/main.swift && ./hid-tests Tests/hid
 
+# Which control a tap snaps to.
+snaptest: Sources/TapSnap.swift Tests/snap/main.swift
+	swiftc -o snap-tests Sources/TapSnap.swift Tests/snap/main.swift && ./snap-tests
+
+# Touch calibration arithmetic.
+caltest: Sources/Calibrate.swift Tests/calibrate/main.swift
+	swiftc -o cal-tests Sources/Calibrate.swift Tests/calibrate/main.swift && ./cal-tests
+
 # Trust prompt: only a mouse click may answer Trust. Shows the prompt briefly, so not part of test.
 trusttest: Sources/Trust.swift Tests/trust/main.swift
 	swiftc -o trust-tests Sources/Trust.swift Tests/trust/main.swift && ./trust-tests
 
+# Large window buttons. Shows them briefly; the part with a real window needs Accessibility permission
+# for the terminal and is skipped without it.
+buttontest: Sources/WindowButtons.swift Sources/TapSnap.swift Tests/buttons/main.swift
+	swiftc -o button-tests Sources/WindowButtons.swift Sources/TapSnap.swift Tests/buttons/main.swift && ./button-tests
+
 clean:
-	rm -rf touchd gesture-tests hid-tests trust-tests touchviz touchapptest "$(APP)"
+	rm -rf touchd gesture-tests hid-tests trust-tests button-tests snap-tests cal-tests touchviz touchapptest "$(APP)"
 
 touchviz: Sources/TouchHID.swift Sources/viz/main.swift
 	swiftc -O -o $@ Sources/TouchHID.swift Sources/viz/main.swift

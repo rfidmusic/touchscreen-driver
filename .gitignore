@@ -10,6 +10,9 @@ __pycache__/
 /touchd/gesture-tests
 /touchd/hid-tests
 /touchd/trust-tests
+/touchd/button-tests
+/touchd/snap-tests
+/touchd/cal-tests
 /tools/hidlog/hidlog
 /tools/gesturedump/gesturedump
 

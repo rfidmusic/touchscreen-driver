@@ -91,9 +91,11 @@ let output = EventOutput()
 output.markAsTouch = touchSubtype
 if touchSubtype { print("experimental: mouse events marked as touch (subtype 3)") }
 let cursorReturn = CursorReturn(output)
+let windowButtons = WindowButtons()
+let tapSnap = TapSnap()
 
 func makeEngine() -> GestureEngine {
-    GestureEngine { action in
+    let engine = GestureEngine { action in
         // Positions are printed only in dry-run/replay. Live --log prints the action kind only,
         // so a log never records where someone tapped (e.g. on an on-screen keyboard).
         if dryRun || replayPath != nil {
@@ -110,6 +112,14 @@ func makeEngine() -> GestureEngine {
             output.perform(action)
         }
     }
+    if !dryRun && replayPath == nil {
+        engine.interceptTap = { windowButtons.show(for: CGPoint(x: $0.x, y: $0.y)) }
+        engine.adjustTap = { p in
+            let q = tapSnap.adjust(CGPoint(x: p.x, y: p.y))
+            return Point(x: q.x, y: q.y)
+        }
+    }
+    return engine
 }
 
 // MARK: replay mode
@@ -193,6 +203,8 @@ final class Screen {
     let engine = makeEngine()
     var bounds: CGRect?
     var identifier: DisplayIdentifier?
+    var calibration: TouchCalibration?
+    var shift = CGPoint.zero   // see TouchShift
     var fingersDown = false
     let fingerprint: String
     /// The user's answer; nil until given. Dry-run posts nothing, so it does not ask.
@@ -212,7 +224,10 @@ final class Screen {
         decoder = TouchDecoder(layout)
         fingerprint = TouchTrust.fingerprint(touch.ref)
         trust = dryRun ? true : TouchTrust.decision(fingerprint)
+        shift = TouchShift.saved(key)
     }
+    /// Take down a question shown on a display for this touchscreen.
+    func cancelQuestions() { identifier?.cancel(); calibration?.cancel() }
     var interfaces: [Interface] { [touch] + siblings }
 
     var display: CGDirectDisplayID? {
@@ -223,6 +238,7 @@ final class Screen {
         let nb = display.map(CGDisplayBounds)
         if nb != bounds {
             if nb == nil { engine.cancel() }
+            calibration?.cancel()   // its squares are in the wrong place now
             bounds = nb
             print("\(name): display \(nb.map { "\($0)" } ?? "none")")
         }
@@ -236,10 +252,21 @@ final class Screen {
             return
         }
         guard let b = bounds else { engine.cancel(); return }
-        let fingers = frame.contacts.filter { $0.tip }.sorted { $0.id < $1.id }.map {
-            Point(x: b.minX + $0.x * b.width, y: b.minY + $0.y * b.height)
+        let raw = frame.contacts.filter { $0.tip }.sorted { $0.id < $1.id }.map {
+            CGPoint(x: b.minX + $0.x * b.width, y: b.minY + $0.y * b.height)
         }
-        if !dryRun && down && !fingersDown { cursorReturn.began(on: b) }
+        if let c = calibration {
+            if down && !fingersDown { c.touched(raw[0]) }
+            return
+        }
+        let fingers = raw.map { p -> Point in
+            let q = TouchShift.correct(p, by: shift, on: b)
+            return Point(x: q.x, y: q.y)
+        }
+        if !dryRun && down && !fingersDown {
+            cursorReturn.began(on: b)
+            windowButtons.touchBegan(at: CGPoint(x: fingers[0].x, y: fingers[0].y))
+        }
         engine.update(fingers, at: t)
         if !dryRun && !down && fingersDown { cursorReturn.ended(on: b) }
     }
@@ -300,6 +327,7 @@ func openAll() {
 }
 func closeAll() {
     cursorReturn.reset()
+    windowButtons.hide()
     for s in screens { s.engine.cancel(); s.interfaces.forEach(closeInterface) }
 }
 
@@ -308,7 +336,7 @@ func setPaused(_ p: Bool) {
     guard p != paused else { return }
     paused = p
     if p {
-        screens.forEach { $0.identifier?.cancel() }
+        screens.forEach { $0.cancelQuestions() }
         closeTrustPrompt()
         closeAll()
         print("paused: macOS handles the touchscreens")
@@ -385,7 +413,7 @@ func applyTrust(to changed: [Screen], _ trust: Bool?) {
         s.engine.cancel()
         s.trust = trust
         s.fingersDown = false
-        s.identifier?.cancel()
+        s.cancelQuestions()
         s.interfaces.forEach(closeInterface)   // reopened below in the mode the answer calls for
     }
     openAll()
@@ -408,7 +436,7 @@ func identifyAll() {
 
 /// Ask which display a touchscreen is on: each display shows "Touch this screen" in turn.
 func identify(_ s: Screen) {
-    guard s.identifier == nil, active, s.trust == true else { return }
+    guard s.identifier == nil, s.calibration == nil, active, s.trust == true else { return }
     s.engine.cancel()
     print("\(s.name): identifying its display")
     let idf = DisplayIdentifier(touchscreen: s.name) { [weak s] id in
@@ -437,6 +465,33 @@ func identify(_ s: Screen) {
 func identifyMissing() {
     guard displayOverride == nil, active, !screens.contains(where: { $0.identifier != nil }) else { return }
     if let s = screens.first(where: { $0.trust == true && DisplayMap.saved($0.key) == nil }) { identify(s) }
+}
+
+// MARK: calibration
+
+/// Menu "Calibrate Touch…": every trusted touchscreen with a display, one after another.
+func calibrateAll() {
+    guard active, !screens.contains(where: { $0.identifier != nil || $0.calibration != nil }) else { return }
+    calibrate(screens.filter { $0.trust == true && $0.bounds != nil })
+}
+func calibrate(_ queue: [Screen]) {
+    guard active, let s = queue.first, let b = s.bounds, s.trust == true, s.identifier == nil,
+          screens.contains(where: { $0 === s }) else { return }
+    s.engine.cancel()
+    windowButtons.hide()
+    let c = TouchCalibration(display: b) { [weak s] shift in
+        guard let s else { return }
+        s.calibration = nil
+        if let shift {
+            s.shift = shift
+            TouchShift.set(s.key, shift)
+        }
+        print("\(s.name): \(shift == nil ? "not calibrated" : "calibrated")")
+        guard shift != nil else { return }   // stopped or failed: do not go on to the next one
+        DispatchQueue.main.async { calibrate(Array(queue.dropFirst())) }
+    }
+    s.calibration = c
+    c.start()
 }
 
 // MARK: status
@@ -528,7 +583,7 @@ let removeCallback: IOHIDDeviceCallback = { _, _, _, dev in
     if let k = screens.firstIndex(where: { TouchHID.id($0.touch.ref) == rid }) {
         let s = screens[k]
         s.engine.cancel()
-        s.identifier?.cancel()
+        s.cancelQuestions()
         s.interfaces.forEach(closeInterface)
         strays += s.siblings
         screens.remove(at: k)
@@ -567,7 +622,7 @@ var yieldedTo: String?
 func setYielded(_ y: Bool) {
     yielded = y
     if y {
-        screens.forEach { $0.identifier?.cancel() }
+        screens.forEach { $0.cancelQuestions() }
         closeAll()
         openAll()   // only holds touchscreens still waiting for the trust answer
         print("\(yieldedTo ?? "app") running: touchscreens released")
@@ -635,7 +690,7 @@ CGDisplayRegisterReconfigurationCallback({ _, flags, _ in
 // Stop cleanly (menu Quit, Ctrl-C or kill): end any gesture so no mouse button stays down,
 // release the seize.
 func stop() -> Never {
-    screens.forEach { $0.identifier?.cancel() }
+    screens.forEach { $0.cancelQuestions() }
     closeAll()
     IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
     print("stopped")
@@ -653,9 +708,12 @@ for sig in [SIGINT, SIGTERM, SIGHUP] {
 if !dryRun {
     statusMenu = StatusMenu(status: statusText, isPaused: { paused }, setPaused: setPaused,
                             canIdentify: { active && screens.contains { $0.trust == true } && displayOverride == nil },
-                            identify: identifyAll,
+                            identify: identifyAll, calibrate: calibrateAll,
                             returnMouse: { cursorReturn.enabled },
                             setReturnMouse: { cursorReturn.enabled = $0; if !$0 { cursorReturn.reset() } },
+                            largeButtons: { windowButtons.enabled },
+                            setLargeButtons: { windowButtons.enabled = $0 },
+                            snapTaps: { tapSnap.enabled }, setSnapTaps: { tapSnap.enabled = $0 },
                             touchscreens: { screens.map { s in
                                 ("\(s.name) (\(s.key))", s.trust == true, { [weak s] in
                                     guard let s else { return }

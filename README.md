@@ -42,6 +42,12 @@ signed ad hoc and macOS asks again after each rebuild.
   Change your mind under *Trusted Touchscreens* in the menu bar item.
 - **Display:** each display then shows "Touch this screen" in turn; touch it when it appears on the
   touchscreen. Repeat with *Identify Display…*.
+- **Calibrate Touch…:** tap 12 squares. Fingers tend to land a little beside what you aim at, usually
+  in the same direction; Touch'd measures that and corrects every touch.
+- **Large Window Buttons:** tap on or near a window's close, minimize and zoom buttons to get
+  finger-sized ones. They go away after 4 seconds or when you touch elsewhere.
+- **Snap Taps to Controls:** a tap that lands on empty space within about 10 points of a button, link
+  or checkbox clicks that control. Works in apps that describe their controls to macOS accessibility.
 - **Return Mouse After Touch:** puts the mouse back where it was after each touch.
 - **Pause:** hands the touchscreen back to macOS.
 
@@ -69,6 +75,9 @@ defaults write local.touchscreen-driver.touchd yieldToApps -array BUNDLE.ID
   from mouse mode to multitouch: it reads the Contact Count Maximum and certification features and
   sets Device Mode.
 - `Gestures.swift` turns touches into actions; `Output.swift` posts them as events.
+- `Calibrate.swift` measures and corrects the typical miss.
+- `TapSnap.swift` finds the control nearest to a tap.
+- `WindowButtons.swift` shows the large window buttons and presses the real ones.
 - `Identify.swift` and `Trust.swift` are the two on-screen questions.
 - `main.swift` finds devices and takes exclusive control of their touch and mouse interfaces.
   Keyboard and media-key interfaces stay with macOS.
@@ -77,7 +86,8 @@ defaults write local.touchscreen-driver.touchd yieldToApps -array BUNDLE.ID
 
 In `touchd/`:
 
-- `make test`: gesture and HID parser tests
+- `make test`: gesture, tap snapping, calibration and HID parser tests
+- `make buttontest`: large window buttons test (shows them briefly)
 - `make trusttest`: trust prompt test (shows the prompt briefly)
 - `make run`: build and run with a log in `~/Library/Logs/touchd.log`
 - `make touchviz`: draws every touch point

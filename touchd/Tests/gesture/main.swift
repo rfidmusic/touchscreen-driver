@@ -28,6 +28,39 @@ do {
     check("double tap", a.contains(.leftDown(p, clicks: 2)) && a.contains(.leftUp(p, clicks: 2)), "\(a)")
 }
 
+// A tap taken by something else posts no click, and the next tap is a first click again
+do {
+    var out: [Action] = [], taken = 0
+    let e = GestureEngine { out.append($0) }
+    e.interceptTap = { at in if taken == 0 && at == p { taken += 1; return true }; return false }
+    for (t, f) in [(0, [p]), (0.05, []), (0.2, [p]), (0.25, [])] as [(Double, [Point])] { e.update(f, at: t) }
+    check("intercepted tap", out == [.move(p), .move(p), .leftDown(p, clicks: 1), .leftUp(p, clicks: 1)], "\(out)")
+}
+
+// An adjusted tap clicks at the new place; holds and drags keep theirs
+do {
+    let q = Point(x: 507, y: 300)
+    func run(_ frames: [(Double, [Point])]) -> [Action] {
+        var out: [Action] = []
+        let e = GestureEngine { out.append($0) }
+        e.adjustTap = { _ in q }
+        for (t, f) in frames { e.update(f, at: t) }
+        return out
+    }
+    check("adjusted tap", run([(0, [p]), (0.05, [])]) == [.move(p), .move(q), .leftDown(q, clicks: 1), .leftUp(q, clicks: 1)])
+    check("hold not adjusted", run([(0, [p]), (0.7, [p]), (0.8, [])]).last == .rightClick(p))
+    check("drag not adjusted", run([(0, [p]), (0.05, [Point(x: 560, y: 300)]), (0.1, [])]).contains(.leftDown(p, clicks: 1)))
+}
+
+// A drag is never intercepted
+do {
+    var out: [Action] = []
+    let e = GestureEngine { out.append($0) }
+    e.interceptTap = { _ in true }
+    for (t, f) in [(0, [p]), (0.05, [Point(x: 560, y: 300)]), (0.1, [])] as [(Double, [Point])] { e.update(f, at: t) }
+    check("drag not intercepted", out.contains(.leftDown(p, clicks: 1)), "\(out)")
+}
+
 // Slow second tap -> two single clicks
 do {
     let a = run([(0, [p]), (0.05, []), (1.0, [p]), (1.05, [])])

@@ -51,6 +51,10 @@ final class GestureEngine {
 
     let config: GestureConfig
     let emit: (Action) -> Void
+    /// Asked before a one-finger tap becomes a click; true means the tap was used for something else.
+    var interceptTap: (Point) -> Bool = { _ in false }
+    /// Where a one-finger tap at this point should click.
+    var adjustTap: (Point) -> Point = { $0 }
 
     // Session state
     private var active = false
@@ -138,6 +142,7 @@ final class GestureEngine {
                 emit(.rightClick(start))
             } else {
                 // tap
+                if interceptTap(start) { lastTapTime = -10; return }
                 if t - lastTapTime < config.multiTapTime,
                    (start - lastTapPoint).length < config.multiTapDistance {
                     tapCount = min(tapCount + 1, 3)
@@ -146,8 +151,10 @@ final class GestureEngine {
                 }
                 lastTapTime = t
                 lastTapPoint = start
-                emit(.leftDown(start, clicks: tapCount))
-                emit(.leftUp(start, clicks: tapCount))
+                let at = adjustTap(start)
+                if at != start { emit(.move(at)) }
+                emit(.leftDown(at, clicks: tapCount))
+                emit(.leftUp(at, clicks: tapCount))
             }
         case 2:
             switch twoMode {

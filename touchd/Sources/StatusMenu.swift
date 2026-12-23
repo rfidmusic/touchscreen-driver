@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Menu bar item for Touch'd: status, trusted touchscreens, identify display, return mouse after touch, pause/resume, log, launch at login, quit.
+// Menu bar item for Touch'd: status, trusted touchscreens, identify display, calibrate, return mouse after touch, large window buttons, snap taps, pause/resume, log, launch at login, quit.
 
 import AppKit
 import ServiceManagement
@@ -18,11 +18,21 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let setPaused: (Bool) -> Void
     private let canIdentify: () -> Bool
     private let identify: () -> Void
+    private let calibrate: () -> Void
+    private let calibrateItem = NSMenuItem(title: "Calibrate Touch\u{2026}", action: #selector(calibrateTouch),
+                                           keyEquivalent: "")
     private let quit: () -> Void
     private let returnMouse: () -> Bool
     private let setReturnMouse: (Bool) -> Void
     private let returnItem = NSMenuItem(title: "Return Mouse After Touch", action: #selector(toggleReturn),
                                         keyEquivalent: "")
+    private let largeButtons: () -> Bool
+    private let setLargeButtons: (Bool) -> Void
+    private let buttonsItem = NSMenuItem(title: "Large Window Buttons", action: #selector(toggleButtons),
+                                         keyEquivalent: "")
+    private let snapTaps: () -> Bool
+    private let setSnapTaps: (Bool) -> Void
+    private let snapItem = NSMenuItem(title: "Snap Taps to Controls", action: #selector(toggleSnap), keyEquivalent: "")
     private let touchscreens: () -> [(title: String, trusted: Bool, toggle: () -> Void)]
     private let forgetTrust: () -> Void
     private let trustItem = NSMenuItem(title: "Trusted Touchscreens", action: nil, keyEquivalent: "")
@@ -31,29 +41,36 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     init(status: @escaping () -> (text: String, state: State), isPaused: @escaping () -> Bool,
          setPaused: @escaping (Bool) -> Void, canIdentify: @escaping () -> Bool,
-         identify: @escaping () -> Void, returnMouse: @escaping () -> Bool,
+         identify: @escaping () -> Void, calibrate: @escaping () -> Void, returnMouse: @escaping () -> Bool,
          setReturnMouse: @escaping (Bool) -> Void,
+         largeButtons: @escaping () -> Bool, setLargeButtons: @escaping (Bool) -> Void,
+         snapTaps: @escaping () -> Bool, setSnapTaps: @escaping (Bool) -> Void,
          touchscreens: @escaping () -> [(title: String, trusted: Bool, toggle: () -> Void)],
          forgetTrust: @escaping () -> Void, quit: @escaping () -> Void) {
         self.touchscreens = touchscreens
         self.forgetTrust = forgetTrust
         self.returnMouse = returnMouse
         self.setReturnMouse = setReturnMouse
+        self.largeButtons = largeButtons
+        self.setLargeButtons = setLargeButtons
+        self.snapTaps = snapTaps
+        self.setSnapTaps = setSnapTaps
         self.status = status
         self.isPaused = isPaused
         self.setPaused = setPaused
         self.canIdentify = canIdentify
         self.identify = identify
+        self.calibrate = calibrate
         self.quit = quit
         super.init()
 
         statusLine.isEnabled = false
-        for i in [pauseItem, loginItem, identifyItem, returnItem] { i.target = self }
+        for i in [pauseItem, loginItem, identifyItem, calibrateItem, returnItem, buttonsItem, snapItem] { i.target = self }
         let log = NSMenuItem(title: "Open Log", action: #selector(openLog), keyEquivalent: "")
         log.target = self
         let q = NSMenuItem(title: "Quit Touch'd", action: #selector(quitApp), keyEquivalent: "q")
         q.target = self
-        menu.items = [statusLine, .separator(), trustItem, identifyItem, returnItem, pauseItem, loginItem, log, .separator(), q]
+        menu.items = [statusLine, .separator(), trustItem, identifyItem, calibrateItem, returnItem, buttonsItem, snapItem, pauseItem, loginItem, log, .separator(), q]
         menu.delegate = self
         trustItem.submenu = NSMenu()
         item.menu = menu
@@ -65,7 +82,10 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         statusLine.title = text
         pauseItem.title = isPaused() ? "Resume Touch'd" : "Pause (give screen back to macOS)"
         identifyItem.isEnabled = canIdentify()
+        calibrateItem.isEnabled = canIdentify()
         returnItem.state = returnMouse() ? .on : .off
+        buttonsItem.state = largeButtons() ? .on : .off
+        snapItem.state = snapTaps() ? .on : .off
         let symbol: String
         switch state {
         case .active: symbol = "hand.point.up.left.fill"
@@ -100,8 +120,13 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     @objc private func forgetAll() { forgetTrust() }
 
     @objc private func identifyDisplay() { identify() }
+    @objc private func calibrateTouch() { calibrate() }
 
     @objc private func toggleReturn() { setReturnMouse(!returnMouse()); refresh() }
+
+    @objc private func toggleButtons() { setLargeButtons(!largeButtons()); refresh() }
+
+    @objc private func toggleSnap() { setSnapTaps(!snapTaps()); refresh() }
 
     @objc private func togglePause() { setPaused(!isPaused()) }
 

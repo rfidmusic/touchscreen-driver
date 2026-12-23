@@ -20,7 +20,7 @@ setvbuf(stdout, nil, _IOLBF, 0)
 final class TestView: NSView {
     var touches: [ObjectIdentifier: (type: NSTouch.TouchType, p: CGPoint)] = [:]
     var maxDirect = 0, maxIndirect = 0
-    var mouseEvents = 0, magnify = 0.0, rotate = 0.0, scrollEvents = 0
+    var mouseEvents = 0, clicksElsewhere = 0, magnify = 0.0, rotate = 0.0, scrollEvents = 0
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
@@ -63,7 +63,8 @@ final class TestView: NSView {
         let lines = [
             "What macOS delivers to apps (Apple driver, no touchd)",
             "touches now: \(touches.count)   max direct: \(maxDirect)   max indirect (trackpad-style): \(maxIndirect)",
-            "clicks: \(mouseEvents)   scroll events: \(scrollEvents)   pinch: \(String(format: "%.2f", magnify))   rotate: \(String(format: "%.0f", rotate))°",
+            "clicks: \(mouseEvents)   clicks outside this window: \(clicksElsewhere)   scroll events: \(scrollEvents)   pinch: \(String(format: "%.2f", magnify))   rotate: \(String(format: "%.0f", rotate))°",
+            "On the touchscreen: 1. tap 5 times  2. drag one finger  3. drag two fingers  4. pinch  5. hold five fingers",
             "Esc to quit",
         ]
         for (i, s) in lines.enumerated() {
@@ -79,7 +80,7 @@ final class TestView: NSView {
 
     func finish() {
         print("RESULT max direct touches=\(maxDirect) max indirect touches=\(maxIndirect) "
-              + "clicks=\(mouseEvents) scrollEvents=\(scrollEvents) "
+              + "clicks=\(mouseEvents) clicksElsewhere=\(clicksElsewhere) scrollEvents=\(scrollEvents) "
               + String(format: "pinch=%.2f rotate=%.0f", magnify, rotate))
         exit(0)
     }
@@ -104,5 +105,9 @@ window.contentView = view
 window.makeKeyAndOrderFront(nil)
 window.makeFirstResponder(view)
 app.activate(ignoringOtherApps: true)
+// macOS may turn a touch into a click on another display.
+let elsewhere = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
+    view.clicksElsewhere += 1; view.needsDisplay = true
+}
 DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { view.finish() }
 app.run()
